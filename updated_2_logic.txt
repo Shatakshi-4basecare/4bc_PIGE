@@ -1,0 +1,220 @@
+WHY EACH "_2" / "_3" FILE EXISTS, WITH THE ACTUAL CODE CHANGES
+================================================================
+Plain-language notes plus the real before/after code for every "_2"/"_3" file. None of the
+original files were changed -- every copy is a separate, new file sitting next to the original.
+Whitespace-only diffs (trailing blank lines etc.) are left out below; only real content changes
+are shown.
+
+CURRENT STATE (after the _2/_3 swap):
+  model_pathway_and_gene_interpretability_2.py -- Fix #1 ONLY (is_gene_knockout). Imports the
+    ORIGINAL virtual_knockout.py. This is exactly its state from before this round of changes
+    -- nothing about it changed net of this conversation, since every existing caller
+    (train_and_knockout_batch.ipynb, run_step2_knockout_2.py, 02_knockout_analysis_2.ipynb,
+    run_pipeline_2.sh) already depends on _2's historical behavior and none of them should
+    silently change.
+  model_pathway_and_gene_interpretability_3.py -- Fix #1 AND Fix #2. Identical to _2.py except
+    it imports virtual_knockout_2.py (the float64 precision fix) instead of the original. This
+    is the new, opt-IN path for the precision fix, called by train_and_knockout_batch_2.ipynb
+    (see mapping table and SUMMARY below).
+
+
+WHICH train_and_knockout_batch NOTEBOOK CALLS WHICH FILE
+---------------------------------------------------------------------------------------------
+  notebooks/train_and_knockout_batch.ipynb     -> model_pathway_and_gene_interpretability_2.py -> virtual_knockout.py (original)      -- Fix #1 only
+  notebooks/train_and_knockout_batch_2.ipynb   -> model_pathway_and_gene_interpretability_3.py -> virtual_knockout_2.py (precision fix) -- Fix #1 + Fix #2
+
+  Same pattern on the older, pre-combined notebooks:
+  notebooks/02_knockout_analysis_2.ipynb       -> model_pathway_and_gene_interpretability_2.py -> virtual_knockout.py (original)      -- Fix #1 only
+  (no "_3"-equivalent of 02_knockout_analysis_2.ipynb has been created)
+
+  Reminder: the "_2" in train_and_knockout_batch_2.ipynb's own name does NOT match the module
+  number it imports (_3) -- that name was chosen to mean "the double_pathway-fix batch run",
+  not to mirror the .py file's number. See CURRENT STATE above for why _2.py and _3.py ended up
+  numbered this way.
+
+
+FIX #1 -- "is_gene_knockout" bug (older fix, already in place before this round of changes)
+---------------------------------------------------------------------------------------------
+The bug: double-knockout gene pairs were sometimes being matched using the wrong check, so a
+Double_Gene run could end up silently processing pathway names instead of actual gene names.
+
+src/model_interpretability/model_pathway_and_gene_interpretability_2.py
+
+  Has ONLY the changes below. Still imports the ORIGINAL virtual_knockout.py -- it does not
+  carry the Double_Pathway precision fix (that lives in _3.py instead -- see Fix #2 below).
+
+  1) The actual bug fix -- line 741/745:
+     BEFORE:
+         is_gene_knockout = config.get('knockout_target') == 'gene'
+     AFTER:
+         is_gene_knockout = 'gene' in config.get('knockout_target', 'pathway')
+
+  2) Two added debug print lines (around lines 292 and 401), so you can see what index/pairs
+     actually got used at runtime:
+         print(f"[DEBUG] dataset={dataset_name} is_gene_knockout={is_gene_knockout} "
+               f"summary_path={summary_path} index_sample={df_single_ko_summary.index[:5].tolist()}")
+         print(f"[DEBUG] dataset={dataset_name} is_gene_knockout={is_gene_knockout} "
+               f"n_pairs={len(pairs_to_process)} sample_pairs={pairs_to_process[:3]}")
+
+  Import line (unchanged from how this file has always been):
+         from src.model_interpretability.virtual_knockout import (
+
+train_test_knockout_run/run_step2_knockout_2.py
+
+  Just redirects which interpretability module it calls, so the CLI/VM path gets the same fix
+  as the Colab notebook path. Three line changes, all just renaming references:
+     BEFORE:
+         from src.model_interpretability.model_pathway_and_gene_interpretability import load_config, main as run_knockout_analysis
+     AFTER:
+         from src.model_interpretability.model_pathway_and_gene_interpretability_2 import load_config, main as run_knockout_analysis
+  (plus the two usage-comment lines at the top/bottom of the file renamed from
+  run_step2_knockout.py to run_step2_knockout_2.py -- cosmetic only, no logic change.)
+  Carries Fix #1 only, same as _2.py above.
+
+train_test_knockout_run/run_pipeline_2.sh
+
+  Three real changes versus run_pipeline.sh:
+  1) Requires the knockout config filename as an explicit argument instead of defaulting it,
+     so you can't accidentally run against the wrong batch's config:
+         if [ -z "$1" ]; then
+             echo "ERROR: Missing required knockout config filename."
+             echo "Usage: ./run_pipeline_2.sh <config_knockout_train_test_FILENAME.yaml>"
+             exit 1
+         fi
+         CONFIG_FILENAME="$1"
+
+  2) run_and_profile() now accepts an optional 5th argument and forwards it to the python
+     script (only step2 uses this; step1/step3 are called exactly as before):
+         local extra_arg=$5
+         ...
+         if [ -n "$extra_arg" ]; then
+             python "$script_file" "$drug_list" "$extra_arg" > "${log_dir}/${step_name}.log" 2>&1 &
+         else
+             python "$script_file" "$drug_list" > "${log_dir}/${step_name}.log" 2>&1 &
+         fi
+
+  3) The actual step2 call now points at the _2 script and passes the config filename through:
+         BEFORE:
+             run_and_profile "step2_knockout" "run_step2_knockout.py" "$DRUGS_STRING" "$LOG_DIR"
+         AFTER:
+             run_and_profile "step2_knockout" "run_step2_knockout_2.py" "$DRUGS_STRING" "$LOG_DIR" "$CONFIG_FILENAME"
+
+notebooks/02_knockout_analysis_2.ipynb
+
+  Rewritten as a Colab, batch-parameterized version of the original tutorial notebook (not a
+  line-by-line diff -- restructured into numbered setup cells). Key code additions:
+  - Clones the repo fresh instead of running in-place (Colab wipes local disk each session):
+         import os
+         REPO_DIR = "/content/4bc_PIGE"
+         if not os.path.exists(REPO_DIR):
+             !git clone https://github.com/Shatakshi-4basecare/4bc_PIGE.git {REPO_DIR}
+         os.chdir(f"{REPO_DIR}/notebooks")
+  - Imports the Fix #1 module:
+         from src.model_interpretability.model_pathway_and_gene_interpretability_2 import (
+             load_config, main as run_knockout_analysis,
+         )
+  - Batch parameters moved to one editable cell instead of being hardcoded:
+         drug_names = ["Afatinib"]
+         batch_label = "batch1_afatinib"
+         trained_model_path = None
+  - A verification instruction cell at the end:
+         Check `DoubleGeneKO/ctrpv2/raw_scores/` under this batch's output_dir -- confirm real
+         gene-pair rows (e.g. `GENE1 <-> GENE2`), not pathway names. If pathway names still show
+         up there, the fix did not take effect and nothing downstream should be trusted.
+
+
+FIX #2 -- float64 precision fix (new, this round)
+---------------------------------------------------------------------------------------------
+The bug: Double_Pathway (and, to an unmeasured extent, Double_Gene) synergy scores are
+calculated as a small difference between two already-small numbers. Done in the model's normal
+precision (float32, ~7 significant digits), that subtraction was losing almost all its
+meaningful digits -- confirmed on real output: 728 Double_Pathway pairs collapsed down to only
+13 distinct values, when they should all differ.
+
+src/model_interpretability/virtual_knockout_2.py
+
+  One function changed: run_virtual_double_knockout_for_sample (used by both Double_Gene and
+  Double_Pathway). Everything else in the file, including the single-gene and single-pathway
+  knockout functions, is untouched byte-for-byte.
+
+  1) Cast the model and its input tensors to float64 (double precision) instead of the
+     model's normal float32, and always recompute baseline_prediction fresh here in float64
+     (even if a float32-origin one was passed in -- mixing precisions would just relocate the
+     same problem):
+     BEFORE:
+         original_pafe_tensor = original_pafe_tensor.to(device)
+         drug_fp_tensor_batch = drug_fp_tensor.unsqueeze(0).to(device)
+
+         if baseline_prediction is None:
+             with torch.no_grad():
+                 baseline_prediction = model(original_pafe_tensor, global_data['edge_index'], drug_fp_tensor_batch).item()
+     AFTER:
+         if next(model.parameters()).dtype != torch.float64:
+             model = model.double()
+
+         original_pafe_tensor = original_pafe_tensor.to(device).double()
+         drug_fp_tensor_batch = drug_fp_tensor.unsqueeze(0).to(device).double()
+
+         with torch.no_grad():
+             baseline_prediction = model(original_pafe_tensor, global_data['edge_index'], drug_fp_tensor_batch).item()
+
+  2) In the pathway-knockout branch, the baseline_pathway_states slice (a separate tensor,
+     still float32) now gets cast to float64 before being written into the now-float64
+     counterfactual tensor -- otherwise this assignment would quietly reintroduce float32
+     values into half the tensor:
+     BEFORE:
+         counterfactual_pafe_tensor[idx1, :] = baseline_pathway_states[idx1, :]
+         counterfactual_pafe_tensor[idx2, :] = baseline_pathway_states[idx2, :]
+     AFTER:
+         counterfactual_pafe_tensor[idx1, :] = baseline_pathway_states[idx1, :].double()
+         counterfactual_pafe_tensor[idx2, :] = baseline_pathway_states[idx2, :].double()
+
+  Deliberately NOT changed: importance1 / importance2 (the separately precomputed single-KO
+  scores fed into the synergy subtraction) stay at their original float32-origin precision --
+  single-KO scores never showed the duplicate-value collapse, so they're not implicated.
+
+src/model_interpretability/model_pathway_and_gene_interpretability_3.py
+
+  This is the file that actually wires the precision fix in -- NOT _2.py. An exact copy of
+  _2.py, with one line changed to import virtual_knockout_2 instead of the original:
+     _2.py has:
+         from src.model_interpretability.virtual_knockout import (
+     _3.py has:
+         from src.model_interpretability.virtual_knockout_2 import (
+  Everything else (the is_gene_knockout fix, the debug prints) is identical to _2.py, so _3.py
+  carries Fix #1 and Fix #2 together.
+
+
+NOT A BUG FIX -- just a workflow change
+---------------------------------------------------------------------------------------------
+notebooks/01_train_erlotinib_2.ipynb
+
+  Doesn't fix anything -- same pipeline stages as the original (pathway setup -> prep omics ->
+  generate PAFE -> precompute features -> train models), restructured for Colab batch runs.
+  Key code additions, same pattern as 02_knockout_analysis_2.ipynb above:
+  - Same git-clone-then-chdir cell (clones fresh since Colab wipes local disk each session).
+  - A batch-parameters cell (drug list / batch label) instead of one hardcoded drug.
+  No changes to the actual training logic (PipelineOrchestrator / resolve_config_variables
+  calls are the same as the original). Later folded into
+  notebooks/train_and_knockout_batch.ipynb, which combines training and knockout into a single
+  Colab session so you don't need two separate sessions per batch.
+
+
+SUMMARY -- WHAT ACTUALLY RUNS WHICH FIX, RIGHT NOW
+---------------------------------------------------------------------------------------------
+Fix #1 only (is_gene_knockout), Fix #2 NOT included:
+  - notebooks/train_and_knockout_batch.ipynb (Colab) -- imports _2 directly.
+  - notebooks/02_knockout_analysis_2.ipynb (Colab) -- imports _2 directly.
+  - train_test_knockout_run/run_pipeline_2.sh + run_step2_knockout_2.py (local/VM) -- imports
+    _2 directly.
+
+Fix #1 and Fix #2 together:
+  - notebooks/train_and_knockout_batch_2.ipynb (Colab) -- a copy of train_and_knockout_batch.ipynb
+    with its import changed to model_pathway_and_gene_interpretability_3. Despite the "_2" in its
+    own name (chosen to mean "the double_pathway-fix batch run", not to match the module number
+    it imports), it is the one that actually carries both fixes. Also updated its own markdown
+    cells (intro + final verification step) to mention checking Double_Pathway for
+    non-duplicate synergy scores, not just Double_Gene's row-naming.
+  - No equivalent exists yet for the local/VM CLI path (would need a
+    run_step2_knockout_3.py / run_pipeline_3.sh importing _3) -- only create those if that path
+    is actually needed too.
