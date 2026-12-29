@@ -1,0 +1,3 @@
+drug,pige_base_dir,cancer_type,test_cohort,train_cohort
+Afatinib,data/output_data/batch1_afatinib,Breast,gdsc0_true_test,ctrpv2
+Alpelisib,data/output_data/batch4_alpelisib,Breast,gdsc0_true_test,ctrpv2

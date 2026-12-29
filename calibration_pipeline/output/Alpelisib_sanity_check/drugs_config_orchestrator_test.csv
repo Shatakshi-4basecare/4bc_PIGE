@@ -1,0 +1,2 @@
+drug,pige_base_dir,cancer_type,test_cohort,train_cohort
+Alpelisib,data/output_data/train_test_batch_results_latest/batch4_alpelisib-20261227T212853Z-1-001/batch4_alpelisib,Breast,gdsc0_true_test,ctrpv2

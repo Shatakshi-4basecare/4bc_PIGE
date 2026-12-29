@@ -1,0 +1,11 @@
+Gene,CIViC_N_Evidence_Items,CIViC_Best_Evidence_Level,CIViC_Diseases,CIViC_Therapies,CIViC_Drug_Specific_Hit,CIViC_Drug_Specific_Best_Level,DGIdb_N_Interactions,DGIdb_N_Distinct_Drugs,DGIdb_Top_Drugs,DGIdb_Drug_Specific_Hit,DGIdb_Drug_Specific_Score
+ABCA7,0,,,,False,,0,0,,False,
+ADAM8,0,,,,False,,1,1,INCB3619,False,
+ADARB1,0,,,,False,,0,0,,False,
+ADGRG1,0,,,,False,,3,3,DACOMITINIB ANHYDROUS; OSIMERTINIB; LAPATINIB,False,
+AIFM1,0,,,,False,,1,1,CYCLOSPORINE,False,
+AMBRA1,0,,,,False,,0,0,,False,
+APP,0,,,,False,,59,51,TRAMIPROSATE; VALILTRAMIPROSATE; GSK933776; PONEZUMAB; FERULATE,False,
+ARHGAP27,0,,,,False,,0,0,,False,
+ARHGAP8,0,,,,False,,0,0,,False,
+ARHGEF25,0,,,,False,,0,0,,False,
